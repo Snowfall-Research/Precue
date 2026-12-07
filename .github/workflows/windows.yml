@@ -1,0 +1,84 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish the native scanner
+        run: dotnet publish -c Release -r win-x64 -o dist/win-x64 --source https://api.nuget.org/v3/index.json -warnaserror
+
+      - name: Install pinned Inno Setup compiler
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $tools = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri $url -OutFile $package -TimeoutSec 90
+          $expected = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $expected) {
+              throw 'Inno Setup package checksum mismatch.'
+          }
+
+          $setupArguments = @('/VERYSILENT', '/NORESTART', '/CURRENTUSER', '/NOICONS', ('/DIR="{0}"' -f $tools))
+          $process = Start-Process -FilePath $package -ArgumentList $setupArguments -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) {
+              throw "Inno Setup compiler installation failed ($($process.ExitCode))."
+          }
+          $compiler = (Resolve-Path -LiteralPath (Join-Path $tools 'ISCC.exe')).Path
+          "PRECUE_ISCC=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build the installer
+        run: '& $env:PRECUE_ISCC /Qp installer.iss'
+
+      - name: Test install, scanning, and removal
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath dist -Filter 'Precue-Setup-*-win-x64.exe' -File)
+          if ($installers.Count -ne 1) {
+              throw 'Expected exactly one Windows installer.'
+          }
+
+          $installer = $installers[0]
+          ./tests/InstallerSmoke.ps1 -Installer $installer.FullName -PublishedExecutable dist/win-x64/Precue.exe -LogDirectory dist/installer-test-logs
+          $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  $($installer.Name)" | Set-Content -LiteralPath dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Upload the tested installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: precue-win-x64
+          path: |
+            dist/Precue-Setup-*-win-x64.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload installer logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: precue-installer-logs
+          path: dist/installer-test-logs/
+          if-no-files-found: ignore

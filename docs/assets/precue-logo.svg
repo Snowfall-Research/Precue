@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 120" role="img" aria-labelledby="title desc">
+  <title id="title">Precue</title>
+  <desc id="desc">A stylized scan frame and waveform beside the Precue wordmark.</desc>
+  <rect x="0.5" y="0.5" width="499" height="119" rx="26" fill="#f7f6f1" stroke="#d7dbde"/>
+  <rect x="8" y="8" width="104" height="104" rx="27" fill="#202635"/>
+  <path d="M32 45V32h13M75 32h13v13M88 75v13H75M45 88H32V75" fill="none" stroke="#79e1bb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M31 61h15l7-14 11 28 7-14h18" fill="none" stroke="#f4c965" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="136" y="79" fill="#202635" font-family="Segoe UI,Arial,sans-serif" font-size="68" font-weight="700" letter-spacing="-2">Precue</text>
+</svg>
